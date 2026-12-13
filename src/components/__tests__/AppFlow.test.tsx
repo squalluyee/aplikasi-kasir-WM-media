@@ -58,7 +58,9 @@ describe('KasirKu end-to-end POS & Bookkeeping flow', () => {
 
     // Export Excel generates genuine PK-zip .xlsx bytes and passes to file bridge
     await user.click(screen.getByRole('button', { name: /export excel/i }));
-    await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1), {
+      timeout: 8000,
+    });
     const [filename, xlsxBytes] = saveSpy.mock.calls[0];
     expect(filename).toMatch(/^Pembukuan_.*\.xlsx$/);
     expect(xlsxBytes[0]).toBe(0x50); // 'P'

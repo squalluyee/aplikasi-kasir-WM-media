@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { CheckCircle2, Printer, X } from 'lucide-react';
 import type { StoreSettings, Transaction } from '../domain/types';
 import { formatReceiptLines } from '../services/escpos';
@@ -66,16 +66,10 @@ export function ReceiptModal({
           </button>
         </div>
 
-        <div className="overflow-y-auto bg-slate-100 px-4 py-4">
+        <div className="overflow-y-auto overflow-x-auto bg-slate-100 px-4 py-4">
           <div
-            id="thermal-print-area"
             data-testid="receipt-preview"
-            style={
-              {
-                '--receipt-width': `${settings.paperWidth}mm`,
-              } as CSSProperties
-            }
-            className="mx-auto w-fit max-w-full rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 font-mono text-[11px] leading-relaxed text-slate-900 shadow-sm whitespace-pre"
+            className="mx-auto w-fit max-w-full overflow-x-auto rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 font-mono text-[11px] leading-relaxed text-slate-900 shadow-sm whitespace-pre"
           >
             {receiptLines.join('\n')}
           </div>

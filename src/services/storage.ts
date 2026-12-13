@@ -62,6 +62,9 @@ function getDb(): Promise<IDBPDatabase<KasirKuDB>> {
           db.createObjectStore('meta');
         }
       },
+    }).catch((err) => {
+      dbPromise = null;
+      throw err;
     });
   }
   return dbPromise;
@@ -239,23 +242,100 @@ interface BackupPayloadV1 {
   transactions: Transaction[];
   expenses: Expense[];
   settings: StoreSettings;
+  receiptSeqByDate?: Record<string, number>;
+}
+
+function isFiniteNumber(val: unknown): val is number {
+  return typeof val === 'number' && Number.isFinite(val);
+}
+
+function isValidProductRecord(item: unknown): item is Product {
+  if (typeof item !== 'object' || item === null) return false;
+  const p = item as Partial<Product>;
+  return (
+    typeof p.id === 'string' &&
+    p.id.length > 0 &&
+    typeof p.name === 'string' &&
+    p.name.trim().length > 0 &&
+    typeof p.category === 'string' &&
+    isFiniteNumber(p.price) &&
+    isFiniteNumber(p.cost) &&
+    isFiniteNumber(p.stock) &&
+    typeof p.unit === 'string'
+  );
+}
+
+function isValidTransactionRecord(item: unknown): item is Transaction {
+  if (typeof item !== 'object' || item === null) return false;
+  const t = item as Partial<Transaction>;
+  return (
+    typeof t.id === 'string' &&
+    t.id.length > 0 &&
+    typeof t.receiptNo === 'string' &&
+    typeof t.createdAt === 'string' &&
+    typeof t.dateKey === 'string' &&
+    Array.isArray(t.items) &&
+    isFiniteNumber(t.total) &&
+    (t.status === 'COMPLETED' || t.status === 'VOID')
+  );
+}
+
+function isValidExpenseRecord(item: unknown): item is Expense {
+  if (typeof item !== 'object' || item === null) return false;
+  const e = item as Partial<Expense>;
+  return (
+    typeof e.id === 'string' &&
+    e.id.length > 0 &&
+    typeof e.dateKey === 'string' &&
+    typeof e.category === 'string' &&
+    typeof e.description === 'string' &&
+    isFiniteNumber(e.amount)
+  );
+}
+
+function computeReceiptSeqMap(
+  transactions: Transaction[],
+  savedMap?: Record<string, number>
+): Record<string, number> {
+  const merged: Record<string, number> = {};
+  if (savedMap && typeof savedMap === 'object') {
+    for (const [k, v] of Object.entries(savedMap)) {
+      if (isFiniteNumber(v) && v > 0) merged[k] = Math.floor(v);
+    }
+  }
+  for (const tx of transactions) {
+    const match = /^TRX-(\d{8})-(\d+)$/.exec(tx.receiptNo);
+    const seq = match ? Number(match[2]) : 0;
+    if (Number.isFinite(seq) && seq > (merged[tx.dateKey] ?? 0)) {
+      merged[tx.dateKey] = seq;
+    }
+  }
+  return merged;
 }
 
 /**
  * Mengekspor seluruh data kasir & pembukuan menjadi string JSON cadangan.
  */
 export async function exportBackupJson(): Promise<string> {
-  const data = await loadAllData();
+  const db = await getDb();
+  const [data, seqMapRaw] = await Promise.all([
+    loadAllData(),
+    db.get('meta', 'receiptSeqByDate'),
+  ]);
   const payload: BackupPayloadV1 = {
     version: 1,
     exportedAt: new Date().toISOString(),
     ...data,
+    receiptSeqByDate:
+      typeof seqMapRaw === 'object' && seqMapRaw !== null
+        ? (seqMapRaw as Record<string, number>)
+        : {},
   };
   return JSON.stringify(payload, null, 2);
 }
 
 /**
- * Memulihkan seluruh data dari string JSON cadangan setelah memvalidasi struktur dasarnya.
+ * Memulihkan seluruh data dari string JSON cadangan setelah memvalidasi struktur dan setiap elemennya.
  */
 export async function importBackupJson(rawJson: string): Promise<void> {
   let parsed: unknown;
@@ -276,6 +356,20 @@ export async function importBackupJson(rawJson: string): Promise<void> {
   }
 
   const payload = parsed as Partial<BackupPayloadV1>;
+  const products = payload.products ?? [];
+  const transactions = payload.transactions ?? [];
+  const expenses = payload.expenses ?? [];
+
+  if (
+    !products.every(isValidProductRecord) ||
+    !transactions.every(isValidTransactionRecord) ||
+    !expenses.every(isValidExpenseRecord)
+  ) {
+    throw new Error('Data di dalam file backup tidak valid atau rusak.');
+  }
+
+  const nextSeqMap = computeReceiptSeqMap(transactions, payload.receiptSeqByDate);
+
   const db = await getDb();
   const idbTx = db.transaction(
     ['products', 'transactions', 'expenses', 'meta'],
@@ -286,17 +380,19 @@ export async function importBackupJson(rawJson: string): Promise<void> {
     idbTx.objectStore('products').clear(),
     idbTx.objectStore('transactions').clear(),
     idbTx.objectStore('expenses').clear(),
+    idbTx.objectStore('meta').clear(),
   ]);
 
-  for (const p of payload.products ?? []) {
+  for (const p of products) {
     await idbTx.objectStore('products').put(p);
   }
-  for (const t of payload.transactions ?? []) {
+  for (const t of transactions) {
     await idbTx.objectStore('transactions').put(t);
   }
-  for (const e of payload.expenses ?? []) {
+  for (const e of expenses) {
     await idbTx.objectStore('expenses').put(e);
   }
+  await idbTx.objectStore('meta').put(nextSeqMap, 'receiptSeqByDate');
   if (payload.settings) {
     await idbTx.objectStore('meta').put(
       { ...DEFAULT_SETTINGS, ...payload.settings },

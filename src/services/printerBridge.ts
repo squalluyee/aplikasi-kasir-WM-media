@@ -3,7 +3,8 @@ import type { PrinterTransportMode, StoreSettings, Transaction } from '../domain
 import {
   buildEscPosReceipt,
   buildRawBtUri,
-  buildTestReceiptBytes,
+  createTestReceiptTransaction,
+  formatReceiptLines,
   uint8ToBase64,
 } from './escpos';
 
@@ -33,6 +34,11 @@ interface WebBluetoothRemoteGATTCharacteristic {
 
 let activeBleCharacteristic: WebBluetoothRemoteGATTCharacteristic | null = null;
 let activeBleDeviceName: string | null = null;
+
+function clearBleConnection(): void {
+  activeBleCharacteristic = null;
+  activeBleDeviceName = null;
+}
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -77,6 +83,7 @@ export async function connectWebBluetoothPrinter(): Promise<string> {
           optionalServices: string[];
         }) => Promise<{
           name?: string;
+          addEventListener?: (event: string, listener: () => void) => void;
           gatt?: {
             connect: () => Promise<{
               getPrimaryServices: () => Promise<
@@ -109,6 +116,8 @@ export async function connectWebBluetoothPrinter(): Promise<string> {
     throw new Error('Perangkat Bluetooth tidak mendukung koneksi GATT.');
   }
 
+  device.addEventListener?.('gattserverdisconnected', clearBleConnection);
+
   const server = await device.gatt.connect();
   const services = await server.getPrimaryServices();
 
@@ -134,9 +143,14 @@ async function writeEscPosOverBle(bytes: Uint8Array): Promise<void> {
     throw new Error('Printer Web Bluetooth belum terhubung.');
   }
   const chunkSize = 20;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.slice(i, i + chunkSize);
-    await activeBleCharacteristic.writeValue(chunk);
+  try {
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const chunk = bytes.slice(i, i + chunkSize);
+      await activeBleCharacteristic.writeValue(chunk);
+    }
+  } catch (err) {
+    clearBleConnection();
+    throw err;
   }
 }
 
@@ -145,7 +159,9 @@ export interface PrintOutcome {
   message: string;
 }
 
-function resolveTransportMode(settings: StoreSettings): Exclude<PrinterTransportMode, 'AUTO'> {
+function resolveTransportMode(
+  settings: StoreSettings
+): Exclude<PrinterTransportMode, 'AUTO'> {
   if (settings.printerMode !== 'AUTO') {
     return settings.printerMode;
   }
@@ -161,12 +177,34 @@ function resolveTransportMode(settings: StoreSettings): Exclude<PrinterTransport
   return 'SYSTEM_PRINT';
 }
 
-async function dispatchEscPosBytes(
-  bytes: Uint8Array,
+function triggerSystemHtmlPrint(tx: Transaction, settings: StoreSettings): void {
+  const existing = document.getElementById('thermal-print-area');
+  const printEl = existing ?? document.createElement('div');
+  printEl.id = 'thermal-print-area';
+  printEl.className = 'hidden print:block whitespace-pre font-mono';
+  printEl.style.setProperty('--receipt-width', `${settings.paperWidth}mm`);
+  printEl.textContent = formatReceiptLines(tx, settings).join('\n');
+
+  if (!existing) {
+    document.body.appendChild(printEl);
+  }
+
+  const cleanup = () => {
+    window.removeEventListener('afterprint', cleanup);
+    printEl.remove();
+  };
+  window.addEventListener('afterprint', cleanup);
+
+  window.print();
+}
+
+async function dispatchTransactionPrint(
+  tx: Transaction,
   settings: StoreSettings,
   forceMode?: Exclude<PrinterTransportMode, 'AUTO'>
 ): Promise<PrintOutcome> {
   const mode = forceMode ?? resolveTransportMode(settings);
+  const bytes = buildEscPosReceipt(tx, settings);
 
   if (mode === 'NATIVE_BT') {
     if (!isNativeAndroid()) {
@@ -205,7 +243,7 @@ async function dispatchEscPosBytes(
     };
   }
 
-  window.print();
+  triggerSystemHtmlPrint(tx, settings);
   return {
     channel: 'SYSTEM_PRINT',
     message: 'Dialog cetak sistem dibuka.',
@@ -220,8 +258,7 @@ export async function printTransactionReceipt(
   settings: StoreSettings,
   forceMode?: Exclude<PrinterTransportMode, 'AUTO'>
 ): Promise<PrintOutcome> {
-  const bytes = buildEscPosReceipt(tx, settings);
-  return dispatchEscPosBytes(bytes, settings, forceMode);
+  return dispatchTransactionPrint(tx, settings, forceMode);
 }
 
 /**
@@ -231,6 +268,6 @@ export async function printTestReceipt(
   settings: StoreSettings,
   forceMode?: Exclude<PrinterTransportMode, 'AUTO'>
 ): Promise<PrintOutcome> {
-  const bytes = buildTestReceiptBytes(settings);
-  return dispatchEscPosBytes(bytes, settings, forceMode);
+  const testTx = createTestReceiptTransaction(settings);
+  return dispatchTransactionPrint(testTx, settings, forceMode);
 }

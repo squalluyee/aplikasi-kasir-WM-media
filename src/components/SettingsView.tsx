@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bluetooth,
   Download,
@@ -23,6 +23,7 @@ import {
   printTestReceipt,
   type PairedBluetoothDevice,
 } from '../services/printerBridge';
+import { saveAndShareJson } from '../services/fileExportBridge';
 import { exportBackupJson, importBackupJson } from '../services/storage';
 
 interface SettingsViewProps {
@@ -46,6 +47,10 @@ export function SettingsView({
   const [testingPrint, setTestingPrint] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
 
   const nativeAndroid = isNativeAndroid();
   const webBtSupported = isWebBluetoothSupported();
@@ -107,17 +112,22 @@ export function SettingsView({
   }
 
   async function handleDownloadBackup() {
-    const json = await exportBackupJson();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Backup_KasirKu_${toLocalDateKey(new Date())}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    onNotify('File backup JSON berhasil diunduh.', 'success');
+    try {
+      const json = await exportBackupJson();
+      const filename = `Backup_KasirKu_${toLocalDateKey(new Date())}.json`;
+      const result = await saveAndShareJson(filename, json);
+      onNotify(
+        result.method === 'native-share'
+          ? `Backup JSON siap disimpan/dibagikan: ${filename}`
+          : 'File backup JSON berhasil diunduh.',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Gagal membuat file backup JSON.',
+        'error'
+      );
+    }
   }
 
   async function handleRestoreFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -178,34 +188,32 @@ export function SettingsView({
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
             />
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                No. Telepon / WA
-              </label>
-              <input
-                type="tel"
-                placeholder="0812-xxxx-xxxx"
-                value={draft.storePhone}
-                onChange={(e) =>
-                  setDraft({ ...draft, storePhone: e.target.value })
-                }
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Catatan Kaki Struk
-              </label>
-              <input
-                type="text"
-                value={draft.receiptFooter}
-                onChange={(e) =>
-                  setDraft({ ...draft, receiptFooter: e.target.value })
-                }
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
-              />
-            </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              No. Telepon / WA
+            </label>
+            <input
+              type="tel"
+              placeholder="0812-xxxx-xxxx"
+              value={draft.storePhone}
+              onChange={(e) =>
+                setDraft({ ...draft, storePhone: e.target.value })
+              }
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Catatan Kaki Struk
+            </label>
+            <input
+              type="text"
+              value={draft.receiptFooter}
+              onChange={(e) =>
+                setDraft({ ...draft, receiptFooter: e.target.value })
+              }
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
+            />
           </div>
         </div>
 

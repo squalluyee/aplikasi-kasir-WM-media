@@ -290,10 +290,10 @@ export function buildEscPosReceipt(
 }
 
 /**
- * Menghasilkan struk uji coba printer termal dari halaman Pengaturan.
+ * Membentuk objek transaksi contoh untuk struk uji coba printer termal.
  */
-export function buildTestReceiptBytes(settings: StoreSettings): Uint8Array {
-  const sampleTx: Transaction = {
+export function createTestReceiptTransaction(settings: StoreSettings): Transaction {
+  return {
     id: 'test-print',
     receiptNo: 'TES-PRINTER-001',
     createdAt: new Date().toISOString(),
@@ -323,7 +323,13 @@ export function buildTestReceiptBytes(settings: StoreSettings): Uint8Array {
     status: 'COMPLETED',
     note: `Lebar kertas ${settings.paperWidth}mm OK`,
   };
-  return buildEscPosReceipt(sampleTx, settings);
+}
+
+/**
+ * Menghasilkan struk uji coba printer termal dari halaman Pengaturan.
+ */
+export function buildTestReceiptBytes(settings: StoreSettings): Uint8Array {
+  return buildEscPosReceipt(createTestReceiptTransaction(settings), settings);
 }
 
 /**

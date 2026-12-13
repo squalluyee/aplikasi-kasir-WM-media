@@ -168,4 +168,72 @@ describe('IndexedDB storage service', () => {
     const data = await loadAllData();
     expect(data.products).toHaveLength(1);
   });
+
+  it('preserves and recomputes daily receipt sequence across backup and restore', async () => {
+    const now = new Date(2026, 11, 13, 10, 0, 0);
+    await checkoutTransaction({
+      items: [
+        {
+          productId: null,
+          name: 'Item A',
+          category: 'Manual',
+          unit: 'pcs',
+          price: 5000,
+          cost: 2000,
+          qty: 1,
+        },
+      ],
+      paymentMethod: 'TUNAI',
+      paidAmount: 5000,
+      now,
+    });
+
+    const json = await exportBackupJson();
+    await resetDatabaseForTests();
+    await importBackupJson(json);
+
+    const next = await checkoutTransaction({
+      items: [
+        {
+          productId: null,
+          name: 'Item B',
+          category: 'Manual',
+          unit: 'pcs',
+          price: 6000,
+          cost: 2000,
+          qty: 1,
+        },
+      ],
+      paymentMethod: 'TUNAI',
+      paidAmount: 6000,
+      now,
+    });
+
+    expect(next.transaction.receiptNo).toBe('TRX-20261213-0002');
+  });
+
+  it('rejects backup JSON with malformed record elements before clearing stores', async () => {
+    await saveProduct({
+      id: 'p-safe',
+      name: 'Produk Aman',
+      category: 'Sembako',
+      price: 10000,
+      cost: 8000,
+      stock: 5,
+      unit: 'pcs',
+      updatedAt: '2026-12-13T08:00:00.000Z',
+    });
+
+    const malformed = JSON.stringify({
+      version: 1,
+      products: [{ id: 'bad-prod' }],
+      transactions: [],
+      expenses: [],
+    });
+
+    await expect(importBackupJson(malformed)).rejects.toThrow(/tidak valid/i);
+    const data = await loadAllData();
+    expect(data.products).toHaveLength(1);
+    expect(data.products[0].id).toBe('p-safe');
+  });
 });

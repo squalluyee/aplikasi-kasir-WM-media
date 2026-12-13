@@ -21,6 +21,7 @@
   }
 
   #thermal-print-area {
+    display: block !important;
     position: fixed !important;
     inset: 0 !important;
     width: var(--receipt-width, 58mm) !important;

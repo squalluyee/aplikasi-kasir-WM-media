@@ -85,6 +85,7 @@ export function ProductsView({
       cost: numCost,
       stock: numStock,
       unit: unit.trim() || 'pcs',
+      ...(editing?.sku ? { sku: editing.sku } : {}),
       updatedAt: new Date().toISOString(),
     };
     await onSaveProduct(product);

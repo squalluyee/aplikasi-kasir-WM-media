@@ -9,12 +9,14 @@ export interface FileExportResult {
 }
 
 /**
- * Menyimpan dan membagikan file .xlsx di Android (via Capacitor Filesystem + Share)
- * atau langsung mengunduh file di browser.
+ * Menyimpan dan membagikan file biner di Android (Capacitor Filesystem + Share)
+ * atau mengunduh langsung di browser web.
  */
-export async function saveAndShareXlsx(
+export async function saveAndShareFile(
   filename: string,
-  data: Uint8Array
+  data: Uint8Array,
+  mimeType: string,
+  shareText: string
 ): Promise<FileExportResult> {
   if (Capacitor.isNativePlatform()) {
     const base64Data = uint8ToBase64(data);
@@ -29,18 +31,16 @@ export async function saveAndShareXlsx(
     });
     await Share.share({
       title: filename,
-      text: 'Laporan Pembukuan KasirKu (.xlsx)',
+      text: shareText,
       url: uri,
-      dialogTitle: 'Simpan atau Bagikan File Excel',
+      dialogTitle: 'Simpan atau Bagikan File',
     });
     return { method: 'native-share', filename };
   }
 
   const copy = new Uint8Array(data.byteLength);
   copy.set(data);
-  const blob = new Blob([copy], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
+  const blob = new Blob([copy], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -51,4 +51,35 @@ export async function saveAndShareXlsx(
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 
   return { method: 'download', filename };
+}
+
+/**
+ * Menyimpan dan membagikan file Excel (.xlsx).
+ */
+export async function saveAndShareXlsx(
+  filename: string,
+  data: Uint8Array
+): Promise<FileExportResult> {
+  return saveAndShareFile(
+    filename,
+    data,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Laporan Pembukuan KasirKu (.xlsx)'
+  );
+}
+
+/**
+ * Menyimpan dan membagikan file backup JSON agar tetap berfungsi di WebView APK Android.
+ */
+export async function saveAndShareJson(
+  filename: string,
+  jsonText: string
+): Promise<FileExportResult> {
+  const bytes = new TextEncoder().encode(jsonText);
+  return saveAndShareFile(
+    filename,
+    bytes,
+    'application/json',
+    'Cadangan Data KasirKu (.json)'
+  );
 }

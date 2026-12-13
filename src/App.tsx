@@ -62,13 +62,23 @@ export default function App() {
   }, [toast]);
 
   const reloadAll = useCallback(async () => {
-    const data = await loadAllData();
-    setProducts(data.products);
-    setTransactions(data.transactions);
-    setExpenses(data.expenses);
-    setSettings(data.settings);
-    setLoading(false);
-  }, []);
+    try {
+      const data = await loadAllData();
+      setProducts(data.products);
+      setTransactions(data.transactions);
+      setExpenses(data.expenses);
+      setSettings(data.settings);
+    } catch (err) {
+      notify(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat data lokal dari penyimpanan.',
+        'error'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [notify]);
 
   useEffect(() => {
     void reloadAll();
@@ -264,7 +274,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed top-16 left-0 right-0 z-50 mx-auto max-w-[calc(28rem-2rem)] rounded-2xl px-4 py-2.5 text-xs font-semibold text-white shadow-lg ${
+          className={`pointer-events-none fixed top-16 left-0 right-0 z-50 mx-auto max-w-[calc(28rem-2rem)] rounded-2xl px-4 py-2.5 text-xs font-semibold text-white shadow-lg ${
             toast.tone === 'error' ? 'bg-rose-600' : 'bg-slate-900'
           }`}
         >

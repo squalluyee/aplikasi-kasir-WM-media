@@ -154,11 +154,23 @@ public class ThermalPrinterPlugin extends Plugin {
             return;
         }
 
-        executor.execute(() -> {
-            BluetoothSocket socket = null;
-            try {
-                adapter.cancelDiscovery();
-                BluetoothDevice device = adapter.getRemoteDevice(address);
+    executor.execute(() -> {
+      BluetoothSocket socket = null;
+      try {
+        if (
+          Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+          ContextCompat.checkSelfPermission(
+            getContext(),
+            Manifest.permission.BLUETOOTH_SCAN
+          ) == PackageManager.PERMISSION_GRANTED
+        ) {
+          try {
+            adapter.cancelDiscovery();
+          } catch (SecurityException ignored) {
+            // Aman dilewati: plugin ini tidak menjalankan discovery
+          }
+        }
+        BluetoothDevice device = adapter.getRemoteDevice(address);
                 socket = device.createRfcommSocketToServiceRecord(SPP_UUID);
                 socket.connect();
 
@@ -182,5 +194,11 @@ public class ThermalPrinterPlugin extends Plugin {
                 }
             }
         });
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        executor.shutdownNow();
+        super.handleOnDestroy();
     }
 }
