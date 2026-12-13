@@ -115,7 +115,7 @@ describe('exportBookkeepingXlsxBuffer', () => {
     expect(buffer.byteLength).toBeGreaterThan(2000);
 
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength));
+    await wb.xlsx.load(new Uint8Array(buffer).buffer as ArrayBuffer);
 
     expect(wb.worksheets.map((ws) => ws.name)).toEqual([
       'Ringkasan',
@@ -167,7 +167,7 @@ describe('exportBookkeepingXlsxBuffer', () => {
     });
 
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength));
+    await wb.xlsx.load(new Uint8Array(buffer).buffer as ArrayBuffer);
 
     const txSheet = wb.getWorksheet('Transaksi')!;
     expect(txSheet.getCell('I5').value).toBe(0);

@@ -98,6 +98,8 @@ describe('buildEscPosReceipt & RawBT', () => {
     const uri = buildRawBtUri(bytes);
 
     expect(uri).toBe(`rawbt:base64,${b64}`);
-    expect(Buffer.from(b64, 'base64').subarray(0, 2)).toEqual(Buffer.from([0x1b, 0x40]));
+    const decoded = atob(b64);
+    expect(decoded.charCodeAt(0)).toBe(0x1b);
+    expect(decoded.charCodeAt(1)).toBe(0x40);
   });
 });
