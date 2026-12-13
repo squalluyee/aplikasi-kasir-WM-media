@@ -24,10 +24,6 @@ import type {
   StoreSettings,
   Transaction,
 } from '../domain/types';
-import {
-  buildExcelFilename,
-  exportBookkeepingXlsxBuffer,
-} from '../services/excelExport';
 import { saveAndShareXlsx } from '../services/fileExportBridge';
 
 type PeriodPreset = 'TODAY' | 'WEEK' | 'MONTH' | 'ALL' | 'CUSTOM';
@@ -131,6 +127,9 @@ export function BookkeepingView({
   async function handleExportExcel() {
     setExporting(true);
     try {
+      const { buildExcelFilename, exportBookkeepingXlsxBuffer } = await import(
+        '../services/excelExport'
+      );
       const filename = buildExcelFilename(settings.storeName, exportRange);
       const buffer = await exportBookkeepingXlsxBuffer({
         summary,
