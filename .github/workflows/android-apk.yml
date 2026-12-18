@@ -21,10 +21,10 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Prepare Android SDK & Licenses
+      - name: Accept Android SDK Licenses
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37"
+          ls -la "$ANDROID_HOME/platforms" || true
 
       - name: Install dependencies, test & build web bundle
         run: |
@@ -37,7 +37,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
