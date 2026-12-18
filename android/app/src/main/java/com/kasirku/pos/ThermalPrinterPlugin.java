@@ -175,9 +175,17 @@ public class ThermalPrinterPlugin extends Plugin {
                 socket.connect();
 
                 OutputStream out = socket.getOutputStream();
-                out.write(payload);
-                out.flush();
-                Thread.sleep(180);
+                final int chunkSize = 256;
+                for (int offset = 0; offset < payload.length; offset += chunkSize) {
+                    int len = Math.min(chunkSize, payload.length - offset);
+                    out.write(payload, offset, len);
+                    out.flush();
+                    if (offset + len < payload.length) {
+                        Thread.sleep(25);
+                    }
+                }
+                long drainMs = Math.max(600L, Math.min(3500L, payload.length / 3L));
+                Thread.sleep(drainMs);
 
                 JSObject res = new JSObject();
                 res.put("printed", true);

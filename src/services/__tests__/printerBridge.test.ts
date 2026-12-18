@@ -77,4 +77,23 @@ describe('printerBridge SYSTEM_PRINT area injection', () => {
     expect(capturedText).toContain('Kopitiam Panas');
     expect(capturedWidth).toBe('80mm');
   });
+
+  it('renders store logo image above receipt lines in #thermal-print-area during SYSTEM_PRINT', async () => {
+    let logoSrc = '';
+    vi.spyOn(window, 'print').mockImplementation(() => {
+      const img = document.querySelector('#thermal-print-area img') as HTMLImageElement | null;
+      logoSrc = img?.getAttribute('src') ?? '';
+    });
+
+    await printTransactionReceipt(
+      sampleTx,
+      {
+        ...settings,
+        storeLogoDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      },
+      'SYSTEM_PRINT'
+    );
+
+    expect(logoSrc).toBe('data:image/png;base64,iVBORw0KGgo=');
+  });
 });

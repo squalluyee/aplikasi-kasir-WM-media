@@ -71,6 +71,15 @@ export function ReceiptModal({
             data-testid="receipt-preview"
             className="mx-auto w-fit max-w-full overflow-x-auto rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 font-mono text-[11px] leading-relaxed text-slate-900 shadow-sm whitespace-pre"
           >
+            {settings.storeLogoDataUrl && (
+              <div className="mb-2 flex justify-center">
+                <img
+                  src={settings.storeLogoDataUrl}
+                  alt="Logo Toko"
+                  className="max-h-20 max-w-[160px] object-contain"
+                />
+              </div>
+            )}
             {receiptLines.join('\n')}
           </div>
         </div>

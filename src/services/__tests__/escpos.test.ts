@@ -102,4 +102,25 @@ describe('buildEscPosReceipt & RawBT', () => {
     expect(decoded.charCodeAt(0)).toBe(0x1b);
     expect(decoded.charCodeAt(1)).toBe(0x40);
   });
+
+  it('embeds store logo GS v 0 raster bytes before store name when storeLogoRasterBase64 is set', () => {
+    const fakeRaster = new Uint8Array([0x1d, 0x76, 0x30, 0x00, 1, 0, 1, 0, 0xff]);
+    const rasterB64 = uint8ToBase64(fakeRaster);
+    const bytes = buildEscPosReceipt(sampleTx, {
+      ...settings58,
+      storeLogoRasterBase64: rasterB64,
+    });
+
+    const headerIdx = Array.from(bytes).findIndex(
+      (_, i, arr) =>
+        arr[i] === 0x1d &&
+        arr[i + 1] === 0x76 &&
+        arr[i + 2] === 0x30 &&
+        arr[i + 3] === 0x00
+    );
+    const storeNameIdx = new TextDecoder('ascii').decode(bytes).indexOf('Toko Berkah Jaya');
+
+    expect(headerIdx).toBeGreaterThan(1);
+    expect(storeNameIdx).toBeGreaterThan(headerIdx);
+  });
 });

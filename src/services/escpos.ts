@@ -1,5 +1,6 @@
 import { formatDateId, formatTimeId } from '../domain/format';
 import type { PaperWidth, StoreSettings, Transaction } from '../domain/types';
+import { base64ToUint8 } from './logoRaster';
 
 const ESC = 0x1b;
 const GS = 0x1d;
@@ -180,6 +181,19 @@ export function buildEscPosReceipt(
 
   // ESC @ - Initialize printer
   pushBytes(ESC, 0x40);
+
+  // Logo toko di bagian paling atas struk (jika terpasang)
+  if (settings.storeLogoRasterBase64) {
+    try {
+      const logoBytes = base64ToUint8(settings.storeLogoRasterBase64);
+      if (logoBytes.length > 8) {
+        setAlign(1);
+        bytes.push(...logoBytes, 0x0a);
+      }
+    } catch {
+      // Abaikan jika raster logo korup agar cetak teks tetap berjalan
+    }
+  }
 
   // Header toko
   setAlign(1);

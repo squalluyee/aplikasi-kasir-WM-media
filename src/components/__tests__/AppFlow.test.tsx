@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../../App';
-import { resetDatabaseForTests } from '../../services/storage';
+import { resetDatabaseForTests, saveSettings, DEFAULT_SETTINGS } from '../../services/storage';
 import * as fileExportBridge from '../../services/fileExportBridge';
 
 describe('KasirKu end-to-end POS & Bookkeeping flow', () => {
@@ -75,5 +75,32 @@ describe('KasirKu end-to-end POS & Bookkeeping flow', () => {
     await waitFor(() => {
       expect(screen.getByTestId('kpi-revenue')).toHaveTextContent('Rp 0');
     });
+  }, 15000);
+
+  it('displays store logo at the top of ReceiptModal when configured in settings', async () => {
+    await saveSettings({
+      ...DEFAULT_SETTINGS,
+      storeLogoDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(
+      await screen.findByRole('button', { name: /muat contoh produk/i })
+    );
+    await user.click(
+      await screen.findByRole('button', { name: /kopi susu gula aren/i })
+    );
+    await user.click(await screen.findByRole('button', { name: /bayar/i }));
+    await user.click(screen.getByRole('button', { name: /uang pas/i }));
+    await user.click(
+      screen.getByRole('button', { name: /simpan transaksi/i })
+    );
+
+    const preview = await screen.findByTestId('receipt-preview');
+    const logoImg = preview.querySelector('img[alt="Logo Toko"]');
+    expect(logoImg).not.toBeNull();
+    expect(logoImg?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
   });
 });

@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Bluetooth,
   Download,
+  ImagePlus,
   Printer,
   RotateCcw,
   Save,
   Store,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { toLocalDateKey } from '../domain/format';
@@ -24,6 +26,7 @@ import {
   type PairedBluetoothDevice,
 } from '../services/printerBridge';
 import { saveAndShareJson } from '../services/fileExportBridge';
+import { processStoreLogo } from '../services/logoRaster';
 import { exportBackupJson, importBackupJson } from '../services/storage';
 
 interface SettingsViewProps {
@@ -46,7 +49,9 @@ export function SettingsView({
   const [scanningBt, setScanningBt] = useState(false);
   const [testingPrint, setTestingPrint] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [processingLogo, setProcessingLogo] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setDraft(settings);
@@ -128,6 +133,87 @@ export function SettingsView({
         'error'
       );
     }
+  }
+
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setProcessingLogo(true);
+    try {
+      const threshold = draft.storeLogoThreshold ?? 160;
+      const processed = await processStoreLogo(file, draft.paperWidth, threshold);
+      const next: StoreSettings = {
+        ...draft,
+        storeLogoSourceDataUrl: processed.storeLogoSourceDataUrl,
+        storeLogoDataUrl: processed.storeLogoDataUrl,
+        storeLogoRasterBase64: processed.storeLogoRasterBase64,
+        storeLogoThreshold: threshold,
+      };
+      setDraft(next);
+      await onSaveSettings(next);
+      onNotify(
+        `Logo toko siap dicetak (${processed.width}x${processed.height} px).`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Gagal memproses gambar logo.',
+        'error'
+      );
+    } finally {
+      setProcessingLogo(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handleReprocessLogo(
+    paperWidth: PaperWidth,
+    threshold: number
+  ) {
+    if (!draft.storeLogoSourceDataUrl) {
+      setDraft((prev) => ({
+        ...prev,
+        paperWidth,
+        storeLogoThreshold: threshold,
+      }));
+      return;
+    }
+    setProcessingLogo(true);
+    try {
+      const processed = await processStoreLogo(
+        draft.storeLogoSourceDataUrl,
+        paperWidth,
+        threshold
+      );
+      const next: StoreSettings = {
+        ...draft,
+        paperWidth,
+        storeLogoThreshold: threshold,
+        storeLogoDataUrl: processed.storeLogoDataUrl,
+        storeLogoRasterBase64: processed.storeLogoRasterBase64,
+      };
+      setDraft(next);
+      await onSaveSettings(next);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Gagal memperbarui logo.',
+        'error'
+      );
+    } finally {
+      setProcessingLogo(false);
+    }
+  }
+
+  async function handleRemoveLogo() {
+    const next: StoreSettings = {
+      ...draft,
+      storeLogoSourceDataUrl: undefined,
+      storeLogoDataUrl: undefined,
+      storeLogoRasterBase64: undefined,
+    };
+    setDraft(next);
+    await onSaveSettings(next);
+    onNotify('Logo toko dihapus dari struk.', 'success');
   }
 
   async function handleRestoreFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -230,7 +316,9 @@ export function SettingsView({
               <button
                 key={w}
                 type="button"
-                onClick={() => setDraft({ ...draft, paperWidth: w })}
+                onClick={() =>
+                  void handleReprocessLogo(w, draft.storeLogoThreshold ?? 160)
+                }
                 className={`rounded-xl border py-2.5 text-xs font-bold ${
                   draft.paperWidth === w
                     ? 'border-teal-700 bg-teal-50 text-teal-800'
@@ -240,6 +328,96 @@ export function SettingsView({
                 Kertas {w}mm ({w === 58 ? '32' : '48'} kolom)
               </button>
             ))}
+          </div>
+
+          <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-slate-800">
+                  Logo Toko di Atas Struk
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Otomatis diubah hitam-putih agar tajam di printer termal.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={processingLogo}
+                onClick={() => logoInputRef.current?.click()}
+                className="flex shrink-0 items-center gap-1 rounded-xl bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+              >
+                <ImagePlus className="h-3.5 w-3.5" />
+                {processingLogo
+                  ? 'Memproses...'
+                  : draft.storeLogoDataUrl
+                  ? 'Ganti Logo'
+                  : 'Pilih Logo'}
+              </button>
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/*"
+                aria-label="Upload Logo Toko"
+                onChange={(e) => void handleLogoUpload(e)}
+                className="hidden"
+              />
+            </div>
+
+            {draft.storeLogoDataUrl && (
+              <div className="space-y-2 rounded-xl border border-dashed border-slate-300 bg-white p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    Preview Hitam-Putih Struk
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveLogo()}
+                    className="flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Hapus Logo
+                  </button>
+                </div>
+                <div className="flex justify-center py-1">
+                  <img
+                    src={draft.storeLogoDataUrl}
+                    alt="Preview Logo Struk"
+                    className="max-h-24 max-w-[200px] object-contain"
+                  />
+                </div>
+                {draft.storeLogoSourceDataUrl && (
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      Kepekatan:
+                    </span>
+                    <div className="flex gap-1.5">
+                      {(
+                        [
+                          [120, 'Tipis'],
+                          [160, 'Normal'],
+                          [195, 'Pekat'],
+                        ] as Array<[number, string]>
+                      ).map(([val, label]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() =>
+                            void handleReprocessLogo(draft.paperWidth, val)
+                          }
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                            (draft.storeLogoThreshold ?? 160) === val
+                              ? 'bg-teal-700 text-white'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div>

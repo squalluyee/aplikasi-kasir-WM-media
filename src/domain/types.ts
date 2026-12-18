@@ -77,6 +77,10 @@ export interface StoreSettings {
   printerMode: PrinterTransportMode;
   pairedPrinterName?: string;
   pairedPrinterAddress?: string;
+  storeLogoSourceDataUrl?: string;
+  storeLogoDataUrl?: string;
+  storeLogoRasterBase64?: string;
+  storeLogoThreshold?: number;
 }
 
 export interface DateRange {

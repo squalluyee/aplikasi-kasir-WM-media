@@ -183,7 +183,25 @@ function triggerSystemHtmlPrint(tx: Transaction, settings: StoreSettings): void 
   printEl.id = 'thermal-print-area';
   printEl.className = 'hidden print:block whitespace-pre font-mono';
   printEl.style.setProperty('--receipt-width', `${settings.paperWidth}mm`);
-  printEl.textContent = formatReceiptLines(tx, settings).join('\n');
+  printEl.replaceChildren();
+
+  if (settings.storeLogoDataUrl) {
+    const imgWrap = document.createElement('div');
+    imgWrap.style.textAlign = 'center';
+    imgWrap.style.marginBottom = '4px';
+    const img = document.createElement('img');
+    img.src = settings.storeLogoDataUrl;
+    img.alt = 'Logo Toko';
+    img.style.maxWidth = settings.paperWidth === 80 ? '62mm' : '44mm';
+    img.style.maxHeight = '24mm';
+    img.style.margin = '0 auto';
+    imgWrap.appendChild(img);
+    printEl.appendChild(imgWrap);
+  }
+
+  const textNode = document.createElement('div');
+  textNode.textContent = formatReceiptLines(tx, settings).join('\n');
+  printEl.appendChild(textNode);
 
   if (!existing) {
     document.body.appendChild(printEl);
